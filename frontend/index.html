@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Folio · PDF Chat</title>
+<style>
+:root{color-scheme:light;--ink:#162927;--muted:#546663;--line:#dbe4de;--paper:#fff;--accent:#175b4e}*{box-sizing:border-box}
+body{margin:0;background:#f1f5ef;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:800px;margin:auto;padding:clamp(16px,5vw,48px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:26px}
+.brand{font:700 30px Georgia,serif}.tag{color:var(--muted);font-size:.85rem}
+h1{font:600 clamp(2rem,6vw,3.5rem)/1.1 Georgia,serif;margin:0 0 12px}
+p{margin:0 0 16px;color:var(--muted)}
+.examples{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+button{font:inherit;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:8px 13px;cursor:pointer}
+button:focus-visible,textarea:focus-visible{outline:3px solid #4c9b88;outline-offset:2px}
+#messages{max-height:50vh;min-height:145px;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:14px;background:#f9fbf7;border:1px solid var(--line);border-radius:18px;margin-bottom:14px}
+.bubble{width:fit-content;max-width:92%;border:1px solid var(--line);padding:10px 14px;background:var(--paper);border-radius:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.user{align-self:flex-end;background:#dceee7}.error{color:#952e2b}
+form{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+label{grid-column:1/-1;font-size:.88rem;font-weight:650}
+textarea{min-height:54px;width:100%;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--ink);font:inherit}
+button[type=submit]{background:var(--accent);color:white;font-weight:600;min-height:54px}
+button:disabled{cursor:wait;opacity:.65}.hint{font-size:.85rem;margin-top:10px}
+</style>
+</head>
+<body><main>
+<header><div><div class="brand">Folio</div><div class="tag">Local PDF chat</div></div><button id="clear" type="button">Clear chat</button></header>
+<h1>Ask your notes.</h1><p>Ask a question about your indexed PDF. Folio finds relevant passages and uses them to answer.</p>
+<div class="examples" aria-label="Example questions"><button type="button">What is overfitting?</button><button type="button">Explain supervised learning.</button></div>
+<section id="messages" role="log" aria-label="Chat messages"></section>
+<form id="form"><label for="question">Your question</label><textarea id="question" maxlength="2000" rows="2" required placeholder="Ask about a topic in your notes…"></textarea><button id="send" type="submit">Send</button></form>
+<p class="hint" id="status" role="status">Answers depend on what is in your indexed PDF.</p>
+</main>
+<script>
+const form = document.querySelector('#form');
+const input = document.querySelector('#question');
+const messages = document.querySelector('#messages');
+const send = document.querySelector('#send');
+const clear = document.querySelector('#clear');
+const status = document.querySelector('#status');
+function bubble(text, type) {
+  const el = document.createElement('div');
+  el.className = 'bubble ' + type;
+  el.textContent = text;
+  messages.append(el);
+  messages.scrollTop = messages.scrollHeight;
+}
+function reset() {
+  messages.replaceChildren();
+  bubble('Hi! Ask me a question about your notes.', 'assistant');
+}
+reset();
+clear.addEventListener('click', () => { reset(); input.focus(); });
+document.querySelectorAll('.examples button').forEach(button => button.addEventListener('click', () => {
+  input.value = button.textContent;
+  input.focus();
+}));
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  const question = input.value.trim();
+  if (!question || send.disabled) return;
+  bubble(question, 'user');
+  input.value = '';
+  send.disabled = true;
+  clear.disabled = true;
+  status.textContent = 'Looking through your notes…';
+  try {
+    const response = await fetch('/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question})});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || typeof data.answer !== 'string') {
+      throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not get an answer. Check the local server and try again.');
+    }
+    bubble(data.answer, 'assistant');
+  } catch (error) {
+    bubble(error.message, 'error');
+    if (!input.value) input.value = question;
+  } finally {
+    send.disabled = false;
+    clear.disabled = false;
+    status.textContent = 'Ready for your next question.';
+    input.focus();
+  }
+});
+</script></body></html>
